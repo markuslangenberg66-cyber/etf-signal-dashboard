@@ -49,6 +49,54 @@ test('defekte oder verspätete Pages-Datei holt den direkten GitHub-Stand', asyn
     }
 });
 
+test('ungültige Einzelwerte und alte Kursstände in einer lesbaren Datei lösen den Ersatzabruf aus', async () => {
+    for (const corrupt of [
+        d => { d.ftse_price = 0; },
+        d => { d.field_times.vix = 'kein Zeitstempel'; },
+        d => { d.as_of.fng = '2026-12-17T19:00:00Z'; },
+        d => { d.unrate = ''; }
+    ]) {
+        const pages = complete(NOW - MINUTE);
+        corrupt(pages);
+        let fallback = 0;
+        const fetcher = url => {
+            if (isMarket(url)) return json({}, 503);
+            if (!raw(url)) return json(pages);
+            fallback++;
+            return json(complete());
+        };
+        const result = await refreshFeed(complete(NOW - 2 * MINUTE), ignore, { fetcher, now });
+        assert.equal(fallback, 1);
+        assert.ok(result.confirmed && result.hasMacro && result.hasQuotes);
+        assert.equal(result.snapshot.field_times.unrate, complete().timestamp);
+        assert.equal(result.snapshot.as_of.fng, complete().as_of.fng);
+    }
+});
+
+test('eine ältere Cache-Antwort ist kein Fehler und bestätigt keine neueren gespeicherten Werte', async () => {
+    const fetcher = url => json(isMarket(url) ? quotes(NOW - 2 * MINUTE) : complete(NOW - MINUTE));
+    const ok = await refreshFeed(emptySnapshot(), ignore, { fetcher, now });
+    assert.ok(ok.confirmed);
+    assert.deepEqual(ok.errors, []);
+    const newer = await refreshFeed(complete(), ignore, { fetcher, now });
+    assert.equal(newer.any, false);
+    assert.equal(newer.confirmed, false);
+    assert.equal(newer.snapshot.timestamp, complete().timestamp);
+});
+
+test('ein fehlender SMA50 der neueren Reihe bleibt erkennbar, auch wenn die alte Reihe vollständig war', async () => {
+    const market = Promise.withResolvers();
+    const first = Promise.withResolvers();
+    const fetcher = url => isMarket(url) ? market.promise : json(complete(NOW - MINUTE));
+    const finished = refreshFeed(emptySnapshot(), first.resolve, { fetcher, now });
+    assert.equal((await first.promise).hasQuotes, true);
+    market.resolve(json({ ...quotes(), sma50: null }));
+    const result = await finished;
+    assert.equal(result.hasQuotes, false);
+    assert.equal(result.snapshot.sma50, undefined);
+    assert.equal(result.confirmed, true);
+});
+
 test('alte, unbestätigte Kurse bleiben sichtbar, können aber kein Kaufsignal erzeugen', async () => {
     const previous = complete(NOW - MINUTE);
     const fetcher = () => json({ ...complete(), fng: null });
@@ -82,5 +130,16 @@ test('blockierter oder ungültiger lokaler Speicher stört den Abruf nicht', () 
         assert.deepEqual(savedData(), emptySnapshot());
         globalThis.localStorage = { setItem: () => { throw new Error('Storage disabled'); } };
         assert.doesNotThrow(() => saveData(complete()));
+    } finally { delete globalThis.localStorage; }
+});
+
+test('ein langsamer Tab löscht weder neuere Kurse noch zusätzliche Makrodaten im Offline-Speicher', () => {
+    const saved = new Map();
+    globalThis.localStorage = { getItem: k => saved.get(k), setItem: (k,v) => saved.set(k,v) };
+    try {
+        const recent = complete(Date.now() - 5000);
+        saveData(recent);
+        saveData({ ...quotes(Date.now() - MINUTE), vix: 19 });
+        assert.deepEqual(savedData(), recent);
     } finally { delete globalThis.localStorage; }
 });

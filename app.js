@@ -10,6 +10,7 @@ const feedNote = byId('feed-note');
 const details = byId('data-details');
 const sourceTable = byId('sources');
 const clock = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+const checkClock = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const date = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const formatStamp = (stamp, today = true) => {
     if (!stamp) return '–';
@@ -23,6 +24,7 @@ let feed = { snapshot: savedData(), confirmed: false, any: false, errors: [] };
 let loading = false;
 let timer;
 let lastAttempt = 0;
+let lastCheck = 0;
 let failures = 0;
 let nextTry = 0;
 
@@ -45,6 +47,7 @@ function showSources(now, issues) {
     else if (loading) message = data.timestamp ? 'Aktualisiere … · ' + label : 'Marktdaten werden geladen …';
     else if (!feed.any) message = 'Abruf fehlgeschlagen · ' + (backup ? 'Letzter Stand ' + formatStamp(data.timestamp, false) : 'Neuer Versuch folgt');
     else if (affected.length || partial) message += ' · Daten lückenhaft';
+    else if (lastCheck) message = 'Geprüft ' + checkClock.format(lastCheck) + ' · ' + label;
     byId('last-update').textContent = message;
     if (!details.open) return;
 
@@ -178,7 +181,10 @@ async function refreshData() {
             feed = progress;
             render();
         });
-        if (feed.any) saveData(feed.snapshot);
+        if (feed.any) {
+            lastCheck = Date.now();
+            saveData(feed.snapshot);
+        }
     } catch (error) {
         console.warn('Datenabruf fehlgeschlagen', error);
         feed = { ...feed, any: false, confirmed: false, errors: ['Abruf unterbrochen'] };

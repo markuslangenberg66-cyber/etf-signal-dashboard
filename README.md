@@ -2,7 +2,7 @@
 
 [Dashboard öffnen](https://markuslangenberg66-cyber.github.io/etf-signal-dashboard/)
 
-**Aktualisieren** prüft die verfügbaren Daten sofort. **Datenquellen** zeigt je Wert den vom Anbieter gemeldeten Stand und den letzten erfolgreichen Abruf. Bei FRED ist der Stand die Berichtsperiode. Kurse können zeitverzögert sein. Die Anzeige ersetzt keine Anlageberatung.
+**Aktualisieren** prüft die verfügbaren Daten sofort. **Geprüft** zeigt die letzte erfolgreiche Prüfung der App auch bei unveränderten Kursen. **Kursabruf** ist der älteste Abruf von VWCE, SMA200, VIX und Fear & Greed. **Datenquellen** zeigt je Wert den vom Anbieter gemeldeten Stand und den letzten erfolgreichen Abruf. Bei FRED ist der Stand die Berichtsperiode. Kurse können zeitverzögert sein. Die Anzeige ersetzt keine Anlageberatung.
 
 ## Datenabruf
 

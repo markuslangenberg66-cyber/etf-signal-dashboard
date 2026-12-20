@@ -52,6 +52,9 @@ test('Browserablauf mit Uhr, Ausfall, erneutem Öffnen und lokaler Benachrichtig
     assert.equal(nodes['composite-score-display'].textContent, 60);
     assert.equal(count, 1);
     assert.equal(calls, 2);
+    const checked = nodes['last-update'].textContent;
+    assert.match(checked, /Geprüft \d\d:\d\d:\d\d · Kursabruf/);
+    t.mock.timers.tick(1000);
     button.dispatchEvent(new Event('click'));
     button.dispatchEvent(new Event('click'));
     assert.equal(button.disabled, true);
@@ -59,6 +62,7 @@ test('Browserablauf mit Uhr, Ausfall, erneutem Öffnen und lokaler Benachrichtig
     assert.equal(calls, 4);
     assert.equal(count, 1);
     assert.equal(button.disabled, false);
+    assert.notEqual(nodes['last-update'].textContent, checked);
 
     failed = true;
     button.dispatchEvent(new Event('click'));

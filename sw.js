@@ -1,11 +1,11 @@
 // Offline nur die Oberfläche bereitstellen. Marktdaten laufen immer über
 // den geprüften Abruf in app.js, niemals durch den Service-Worker-Cache.
 const PREFIX = 'etf-signal-dashboard-shell-';
-const CACHE = PREFIX + '23';
+const CACHE = PREFIX + '24';
 const scope = self.registration.scope;
 const index = new URL('index.html', scope).href;
 const shell = new Set([
-    'index.html', 'app.js?v=23', 'assets/tracker.css?v=23', 'assets/inter.woff2',
+    'index.html', 'app.js?v=24', 'assets/tracker.css?v=24', 'assets/inter.woff2',
     'assets/vanilla-tilt.min.js', 'lib/snapshot.js', 'lib/feed.js', 'lib/score.js',
     'lib/freshness.js', 'lib/cards.js', 'manifest_app.json', 'icon.svg'
 ].map(path => new URL(path, scope).href));

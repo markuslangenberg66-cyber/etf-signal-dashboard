@@ -2,165 +2,70 @@
 <html lang="de" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ETF Strategy Dashboard</title>
     <link rel="manifest" href="manifest_app.json">
     <meta name="theme-color" content="#0f172a">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
-    
-    <!-- Tailwind CSS laden -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- VanillaTilt für den magischen 3D-Karten-Effekt -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.0/vanilla-tilt.min.js"></script>
-    
-    <!-- Die Google Stitch "The Precision Lens" Farbpalette laden -->
-    <script>
-      tailwind.config = {
-        darkMode: 'class',
-        theme: { 
-          extend: { 
-            colors: { 
-              'stitch-bg': '#10141a',
-              'stitch-surface': '#181c22',
-              'stitch-surface-high': '#262a31',
-              'stitch-surface-highest': '#31353c',
-              'stitch-primary': '#46f1c5',
-              'stitch-on-primary': '#00382b',
-              'stitch-secondary': '#ffb95f',
-              'stitch-tertiary': '#ffcbc6',
-              'stitch-error': '#ffb4ab',
-              'stitch-outline': '#3b4a44',
-              'stitch-on-surface': '#dfe2eb'
-            },
-            fontFamily: {
-              sans: ['Inter', 'system-ui', 'sans-serif'],
-            },
-            borderRadius: {
-              'stitch': '0.375rem',
-            }
-          } 
-        }
-      }
-    </script>
-    
-    <!-- Unsere Stitch "Technical Ledger" Styles -->
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
-        body { 
-            background-color: #10141a;
-            /* Technical Grid Background (Stitch MD Rule 5) */
-            background-image: linear-gradient(#3b4a441a 1px, transparent 1px),
-                              linear-gradient(90deg, #3b4a441a 1px, transparent 1px);
-            background-size: 24px 24px;
-            min-height: 100vh; 
-            color: #dfe2eb;
-            font-family: 'Inter', sans-serif;
-        }
+    <link rel="stylesheet" href="./assets/tracker.css?v=23">
+    <link rel="preload" href="./assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+    <script type="module" src="./app.js?v=23"></script>
+    <script defer src="./assets/vanilla-tilt.min.js"></script>
 
-        /* Glassmorphism Rule (Stitch MD Rule 2) */
-        .stitch-glass {
-            background: rgba(49, 53, 60, 0.4); /* surface-container-highest */
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-        }
-        
-        /* Lich-Reflexion (Shine) auf dem Installieren Button */
-        .btn-shine { position: relative; overflow: hidden; }
-        .btn-shine::after {
-            content: ""; position: absolute; top: 0; left: -100%; width: 50%; height: 100%;
-            background: linear-gradient(to right, transparent, rgba(255,255,255,0.2), transparent);
-            transform: skewX(-20deg); animation: shine 3s infinite;
-        }
-        @keyframes shine { 0% { left: -100%; } 20% { left: 200%; } 100% { left: 200%; } }
-
-        /* Der pulsierende Radar-Punkt oben rechts */
-        .radar-dot { position: relative; }
-        .radar-dot::after {
-            content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-            border-radius: 50%; border: 2px solid currentColor; animation: ripple 1.5s linear infinite;
-        }
-        @keyframes ripple { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(3); opacity: 0; } }
-
-        /* Editorial Typography Scale (Huge number, tiny label) */
-        .display-lg { font-size: 2.5rem; font-weight: 900; line-height: 1; letter-spacing: -0.05em; }
-        .label-sm { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #b0c0b8; }
-
-        /* Desktop: Größere Display-Schrift */
-        @media (min-width: 768px) {
-            .display-lg { font-size: 3.5rem; }
-        }
-
-        /* Ghost Border (Stitch MD Rule 4) */
-        .ghost-border { border-left: 3px solid transparent; transition: all 0.3s ease; }
-        .ghost-border-hover:hover { 
-            border-left-color: #46f1c5; 
-            background: #353940 !important; /* surface_bright fallback */
-        }
-
-        /* Verstecke Elemente wirklich, wenn inline so deklariert */
-        [style*="display: none"] { display: none !important; }
-
-        /* Area Gradient Pulse (Custom Component) */
-        .area-pulse {
-            background: linear-gradient(to bottom, rgba(70, 241, 197, 0.1) 0%, transparent 100%);
-        }
-
-        /* ── MOBILE OPTIMIERUNG ── */
-        @media (max-width: 767px) {
-            /* Kompakteres Padding auf Handy */
-            .mobile-card { padding: 1.25rem !important; }
-            
-            /* Header kleiner auf Handy */
-            .mobile-title { font-size: 1.75rem !important; }
-            
-            /* Status-Panel kompakter */
-            .mobile-status { padding: 2rem 1rem !important; }
-            .mobile-status .display-lg { font-size: 2rem; }
-            
-            /* Install-Button volle Breite */
-            .mobile-install { width: 100%; justify-content: center; }
-        }
-    </style>
 </head>
 <body class="font-sans text-slate-200 antialiased p-3 sm:p-4 md:p-8 flex flex-col items-center">
-    
-    <!-- ==== START: KOPFZEILE (HEADER) ==== -->
-    <header class="w-full max-w-5xl flex justify-between items-end mb-6 sm:mb-12 mt-2 sm:mt-4 px-1 sm:px-4">
+
+    <header class="w-full max-w-5xl flex justify-between items-end mb-4 sm:mb-6 mt-2 sm:mt-4 px-1 sm:px-4">
         <div class="min-w-0 flex-1">
             <div class="label-sm mb-1">Portfolio Strategy</div>
             <h1 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tighter uppercase italic mobile-title">Technical Ledger</h1>
             <p class="text-stitch-primary font-black mt-1 tracking-tight text-xs sm:text-base">FTSE ALL-WORLD TRACKER</p>
         </div>
-        
-        <div class="text-right flex flex-col items-end">
-            <!-- Pulsierender LIVE Radar -->
-            <div class="flex items-center space-x-2 bg-stitch-surface-highest border border-stitch-primary/30 px-3 py-1 rounded-sm mb-2 shadow-[0_0_15px_rgba(70,241,197,0.1)]">
-                <div class="w-1.5 h-1.5 bg-stitch-primary rounded-full radar-dot text-stitch-primary"></div>
-                <span class="text-stitch-primary text-[10px] font-black tracking-widest uppercase" id="last-update">Syncing...</span>
-            </div>
-            
+
+        <div class="feed-controls">
+            <button type="button" id="refresh" aria-label="Daten aktualisieren">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6v5h-5M4 18v-5h5M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/>
+                </svg>
+                <span>Aktualisieren</span>
+            </button>
             <!-- Push Notification Button (wird durch JS angezeigt falls nötig) -->
             <button id="enable-notifications" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-white transition flex items-center" style="display: none;">
                 <svg width="12" height="12" class="mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                Enable Push
+                Benachrichtigungen
             </button>
         </div>
     </header>
 
     <!-- ==== START: HAUPTBEREICH ==== -->
     <main class="w-full max-w-5xl space-y-4 sm:space-y-8 px-1 sm:px-4">
-        
-        <!-- GLOBAL STATUS PANEL (Technical Ledger Style) -->
+
+        <details id="data-details" class="bg-stitch-surface rounded-stitch">
+            <summary>
+                <span class="radar-dot" aria-hidden="true"></span>
+                <span role="status" id="last-update">Marktdaten werden geladen …</span>
+                <span class="source-label">Datenquellen</span>
+            </summary>
+            <div class="source-content">
+                <p id="feed-note"></p>
+                <p>Die Quellen können zeitverzögert melden. Bei FRED bezeichnet der Stand die jeweilige Berichtsperiode. Alle Uhrzeiten sind Ortszeiten des Geräts.</p>
+                <table>
+                    <thead><tr><th>Indikator und Quelle</th><th>Stand</th><th>Abgerufen</th></tr></thead>
+                    <tbody id="sources"></tbody>
+                </table>
+            </div>
+        </details>
+
         <div id="global-status" class="bg-stitch-surface rounded-stitch p-6 sm:p-10 flex flex-col items-center justify-center transform-gpu transition-all duration-700 area-pulse border-b border-stitch-outline/20 mobile-status">
-            <div id="global-icon" class="text-6xl mb-4 drop-shadow-xl saturate-150">⛔</div>
+            <div id="global-icon" aria-hidden="true" class="text-6xl mb-4 drop-shadow-xl saturate-150">⌛</div>
             <div class="text-center">
                 <div class="label-sm opacity-90 mb-2">System Status</div>
-                <h2 id="global-text" class="display-lg text-white mb-2">Analyzing...</h2>
-                <p class="label-sm status-subtext">Calculating global market liquidity & signals</p>
+                <h2 id="global-text" class="display-lg text-white mb-2">Datenprüfung</h2>
+                <p class="label-sm status-subtext">Kurs, VIX und Fear &amp; Greed werden geprüft.</p>
             </div>
         </div>
-
 
         <!-- MARKET CONDITIONS SCORE ENGINE (FRED API) -->
         <div class="bg-stitch-surface rounded-stitch p-6 sm:p-10 shadow-2xl ghost-border transition-all duration-700">
@@ -178,37 +83,38 @@
                     <div class="h-3 bg-stitch-surface-highest rounded-full overflow-hidden mb-4">
                         <div id="composite-score-bar" class="h-full rounded-full transition-all duration-1000" style="width:0%"></div>
                     </div>
-                    <p id="composite-score-expl" class="label-sm opacity-80 normal-case tracking-normal text-[11px] leading-relaxed">Score laedt... GitHub Action aktualisiert stuendlich via FRED&#174; API.</p>
+                    <p id="composite-score-expl" class="label-sm opacity-80 normal-case tracking-normal text-[11px] leading-relaxed">Die sechs Makro-Faktoren werden geprüft.</p>
                 </div>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-4 border-t border-stitch-outline/10">
-                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9312; Zinskurve</span><span class="label-sm opacity-80 text-[9px]">/20Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-yc" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
-                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9313; Realzins</span><span class="label-sm opacity-80 text-[9px]">/15Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-rr" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
-                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9314; HY-Spread</span><span class="label-sm opacity-80 text-[9px]">/20Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-hys" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
-                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9315; Arbeitslos.</span><span class="label-sm opacity-80 text-[9px]">/15Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-ur" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
-                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9316; Init.Claims</span><span class="label-sm opacity-80 text-[9px]">/15Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-ic" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
-                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9317; Sentiment</span><span class="label-sm opacity-80 text-[9px]">/15Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-cs" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
+            <div class="score-factors grid grid-cols-2 sm:grid-cols-3 gap-3 pt-4 border-t border-stitch-outline/10">
+                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9312; Zinskurve</span><span id="pts-yc" class="label-sm opacity-80 text-[9px]">–/20 Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-yc" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
+                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9313; Realzins</span><span id="pts-rr" class="label-sm opacity-80 text-[9px]">–/15 Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-rr" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
+                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9314; HY-Spread</span><span id="pts-hys" class="label-sm opacity-80 text-[9px]">–/20 Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-hys" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
+                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9315; Arbeitslos.</span><span id="pts-ur" class="label-sm opacity-80 text-[9px]">–/15 Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-ur" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
+                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9316; Init.Claims</span><span id="pts-ic" class="label-sm opacity-80 text-[9px]">–/15 Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-ic" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
+                <div><div class="flex justify-between mb-1.5"><span class="label-sm opacity-90 text-[9px] uppercase tracking-widest">&#9317; Sentiment</span><span id="pts-cs" class="label-sm opacity-80 text-[9px]">–/15 Pt</span></div><div class="h-1.5 bg-stitch-surface-highest rounded-full"><div id="sb-cs" class="h-full bg-stitch-primary/60 rounded-full transition-all duration-700" style="width:0%"></div></div></div>
             </div>
         </div>
 
         <!-- 3 KARTEN BEREICH (GRID) - Editorial Scale -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-8">
-            
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 lg:gap-8">
+
             <!-- ======== VIX KARTE ======== -->
             <!-- data-tilt macht die Magie! -->
-            <div class="bg-stitch-surface rounded-stitch p-5 sm:p-8 shadow-2xl transform-gpu ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card" 
+            <div class="bg-stitch-surface rounded-stitch p-5 lg:p-8 shadow-2xl transform-gpu ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card"
                  data-tilt data-tilt-glare data-tilt-max-glare="0.05" data-tilt-max="2" data-tilt-speed="400">
                 <div>
                     <div class="flex justify-between items-start mb-6">
                         <div class="label-sm">Volatility (VIX)</div>
                         <!-- Das Badge wird per Javascript (app.js) gefärbt -->
-                        <span id="badge-vix" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">Pending</span>
+                        <span id="badge-vix" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">…</span>
                     </div>
-                    <!-- Diese Zahl zählt später hoch -->
+
                     <div class="display-lg text-white" id="val-vix">--</div>
-                    <div class="label-sm opacity-80 mt-1">Threshold: > 30.00</div>
+                    <div class="label-sm opacity-80 mt-1">Schwelle &gt; 30</div>
+                    <div class="quote-time" id="time-vix"></div>
                 </div>
-                
+
                 <!-- Der Fortschrittsbalken unten an der Karte -->
                 <div class="mt-12 h-1 w-full bg-stitch-surface-highest rounded-full overflow-hidden">
                     <div id="progress-vix" class="h-full bg-stitch-outline/50 transition-all duration-1000 ease-out" style="width: 0%"></div>
@@ -216,20 +122,20 @@
             </div>
 
             <!-- ======== TREND (FTSE) KARTE ======== -->
-            <div class="bg-stitch-surface rounded-stitch p-5 sm:p-8 shadow-2xl transform-gpu ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card" 
+            <div class="bg-stitch-surface rounded-stitch p-5 lg:p-8 shadow-2xl transform-gpu ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card"
                  data-tilt data-tilt-glare data-tilt-max-glare="0.05" data-tilt-max="2" data-tilt-speed="400">
                 <div>
                     <div class="flex justify-between items-start mb-6">
-                        <div class="label-sm">Market Trend (FTSE)</div>
-                        <span id="badge-trend" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">Pending</span>
+                        <div class="label-sm">FTSE All-World · VWCE</div>
+                        <span id="badge-trend" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">…</span>
                     </div>
-                    <!-- Gezählte Zahl -->
+
                     <div class="display-lg text-white"><span id="val-price">--</span><span class="text-xl text-slate-400 ml-1">EUR</span></div>
-                    
-                    <!-- Zusatz-Info in kleinem, edlen Kasten -->
+
+                    <div class="quote-time" id="time-price"></div>
                     <div class="mt-4 bg-stitch-surface-highest/50 p-4 rounded-stitch border border-stitch-outline/20">
                         <div class="flex justify-between items-end">
-                            <span class="label-sm">SMA 200 Indicator</span> 
+                            <span class="label-sm">SMA200</span>
                             <span class="text-white font-black text-xl"><span id="val-sma">--</span></span>
                         </div>
                     </div>
@@ -237,17 +143,18 @@
             </div>
 
             <!-- ======== FEAR & GREED KARTE ======== -->
-            <div class="bg-stitch-surface rounded-stitch p-5 sm:p-8 shadow-2xl transform-gpu ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card" 
+            <div class="bg-stitch-surface rounded-stitch p-5 lg:p-8 shadow-2xl transform-gpu ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card"
                  data-tilt data-tilt-glare data-tilt-max-glare="0.05" data-tilt-max="2" data-tilt-speed="400">
                 <div>
                     <div class="flex justify-between items-start mb-6">
-                        <div class="label-sm">Fear & Greed</div>
-                        <span id="badge-sentiment" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">Pending</span>
+                        <div class="label-sm">Fear &amp; Greed</div>
+                        <span id="badge-sentiment" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">…</span>
                     </div>
                     <div class="display-lg text-white" id="val-fng">--</div>
-                    <div class="label-sm opacity-80 mt-1">Threshold: < 30</div>
+                    <div class="label-sm opacity-80 mt-1">Schwelle &lt; 30</div>
+                    <div class="quote-time" id="time-fng"></div>
                 </div>
-                
+
                 <!-- Balken der sich von rechts nach links füllt (deshalb justify-end) -->
                 <div class="mt-12 h-1 w-full bg-stitch-surface-highest rounded-full overflow-hidden flex justify-end">
                     <div id="progress-fng" class="h-full bg-stitch-outline/50 transition-all duration-1000 ease-out" style="width: 0%"></div>
@@ -259,14 +166,14 @@
         <!-- ── ZUSATZ-INDIKATOREN ──────────────────────────────── -->
         <div class="mt-2">
             <div class="label-sm opacity-90 mb-3 px-1">Zusatz-Indikatoren (informativ)</div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 lg:gap-8">
 
                 <!-- ======== GOLDEN / DEATH CROSS KARTE ======== -->
                 <div class="bg-stitch-surface/60 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
                     <div>
                         <div class="flex justify-between items-start mb-4">
                             <div class="label-sm">SMA50 vs. SMA200</div>
-                            <span id="badge-cross" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">Pending</span>
+                            <span id="badge-cross" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">…</span>
                         </div>
                         <div class="display-lg text-white" id="val-cross">--</div>
                         <div class="label-sm opacity-80 mt-1">CROSS SIGNAL</div>
@@ -279,7 +186,7 @@
                     <div>
                         <div class="flex justify-between items-start mb-4">
                             <div class="label-sm">Abstand zum SMA200</div>
-                            <span id="badge-sma-dist" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">Pending</span>
+                            <span id="badge-sma-dist" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">…</span>
                         </div>
                         <div class="display-lg text-white" id="val-sma-dist">--</div>
                         <div class="label-sm opacity-80 mt-1">% VOM SMA200</div>
@@ -292,10 +199,10 @@
                     <div>
                         <div class="flex justify-between items-start mb-4">
                             <div class="label-sm">10J US-Anleihenrendite</div>
-                            <span id="badge-treasury" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">Pending</span>
+                            <span id="badge-treasury" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all">…</span>
                         </div>
                         <div class="display-lg text-white" id="val-treasury">--</div>
-                        <div class="label-sm opacity-80 mt-1">US 10Y TREASURY (^TNX)</div>
+                        <div class="label-sm opacity-80 mt-1">US 10Y TREASURY · ^TNX / DGS10</div>
                     </div>
                     <p id="txt-treasury-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
@@ -306,10 +213,7 @@
         <!-- ── BEWERTUNGSINDIKATOREN ──────────────────── -->
         <div class="mt-2">
             <div class="label-sm opacity-90 mb-3 px-1">Bewertungsindikatoren (Tier 3)</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-8">
-
-                <!-- ======== CAPE RATIO / SHILLER P/E ======== -->
-                
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 lg:gap-8">
 
                 <!-- ======== BUFFETT-INDIKATOR ======== -->
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
@@ -317,18 +221,15 @@
                         <div class="flex justify-between items-start mb-4">
                             <div>
                                 <div class="label-sm">Buffett-Indikator</div>
-                                <div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; WILL5000/GDP &middot; quartalsweise · quartalsweise</div>
+                                <div class="text-[10px] text-slate-400 mt-0.5">Schätzung · S&amp;P 500 × 7,3 / US-BIP × 100</div>
                             </div>
-                            <span id="badge-buffett" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span>
+                            <span id="badge-buffett" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span>
                         </div>
                         <div class="display-lg text-white" id="val-buffett">--</div>
-                        <div class="label-sm opacity-80 mt-1">MARKTKAPITALISIERUNG / BIP USA</div>
+                        <div class="label-sm opacity-80 mt-1">GESCHÄTZTE MARKTKAPITALISIERUNG / BIP USA</div>
                     </div>
                     <p id="txt-buffett-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
-
-                <!-- ======== PUT/CALL RATIO ======== -->
-                
 
                 <!-- ======== MARGIN DEBT ======== -->
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
@@ -336,12 +237,12 @@
                         <div class="flex justify-between items-start mb-4">
                             <div>
                                 <div class="label-sm">Margin Debt</div>
-                                <div class="text-[10px] text-slate-400 mt-0.5">Quelle: FRED® API · quartalsweise</div>
+                                <div class="text-[10px] text-slate-400 mt-0.5">FRED® BOGZ1FL663067003Q · quartalsweise</div>
                             </div>
-                            <span id="badge-margin-debt" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span>
+                            <span id="badge-margin-debt" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span>
                         </div>
                         <div class="display-lg text-white" id="val-margin-debt">--</div>
-                        <div class="label-sm opacity-80 mt-1">KREDITFINANZ. AKTIENK. (MRD. USD)</div>
+                        <div class="label-sm opacity-80 mt-1">MARGINKREDITE UND WEITERE FORDERUNGEN (MRD. USD)</div>
                     </div>
                     <p id="txt-margin-debt-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
@@ -352,7 +253,7 @@
         <!-- ── MAKRO-INDIKATOREN (FRED® API) ───────────────────────── -->
         <div class="mt-2">
             <div class="label-sm opacity-90 mb-3 px-1">Makro-Indikatoren (via FRED® API)</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 lg:gap-8">
 
                 <!-- ======== ZINSKURVE (10J - 2J) ======== -->
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
@@ -362,7 +263,7 @@
                                 <div class="label-sm">Zinskurve (10J – 2J Spread)</div>
                                 <div class="text-[10px] text-slate-400 mt-0.5">FRED® T10Y2Y · täglich</div>
                             </div>
-                            <span id="badge-yield-curve" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span>
+                            <span id="badge-yield-curve" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span>
                         </div>
                         <div class="display-lg text-white" id="val-yield-curve">--</div>
                         <div class="label-sm opacity-80 mt-1">RENDITE 10J MINUS 2J US-TREASURY</div>
@@ -378,7 +279,7 @@
                                 <div class="label-sm">Realzins 10J (TIPS)</div>
                                 <div class="text-[10px] text-slate-400 mt-0.5">FRED® DFII10 · täglich</div>
                             </div>
-                            <span id="badge-real-rate" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span>
+                            <span id="badge-real-rate" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span>
                         </div>
                         <div class="display-lg text-white" id="val-real-rate">--</div>
                         <div class="label-sm opacity-80 mt-1">10J INFLATIONSBEREINIGTER ZINS (USA)</div>
@@ -389,48 +290,47 @@
             </div>
         </div>
 
-        
         <!-- FRED Score Engine - 6 Makro-Karten -->
         <div class="mt-2">
             <div class="label-sm opacity-90 mb-3 px-1">Makro-Faktoren Score-Detail (via FRED&#174; API)</div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 lg:gap-8">
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
-                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Arbeitslosenquote</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; UNRATE &middot; monatlich</div></div><span id="badge-unrate" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span></div>
+                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Arbeitslosenquote</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; UNRATE &middot; monatlich</div></div><span id="badge-unrate" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span></div>
                     <div class="display-lg text-white" id="val-unrate">--</div><div class="label-sm opacity-80 mt-1">US-ARBEITSLOSENQUOTE (%)</div></div>
                     <p id="txt-unrate-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
-                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Initial Jobless Claims</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; ICSA &middot; woechentlich (4w-Avg)</div></div><span id="badge-icsa" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span></div>
-                    <div class="display-lg text-white" id="val-icsa">--</div><div class="label-sm opacity-80 mt-1">ERSTANTRAEGE ARBEITSLOSENGELD</div></div>
+                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Initial Jobless Claims</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; ICSA &middot; wöchentlich · Ø 4 Wochen</div></div><span id="badge-icsa" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span></div>
+                    <div class="display-lg text-white" id="val-icsa">--</div><div class="label-sm opacity-80 mt-1">ERSTANTRÄGE ARBEITSLOSENGELD</div></div>
                     <p id="txt-icsa-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
-                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">High-Yield Spread</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; BAMLH0A0HYM2 &middot; taeglich</div></div><span id="badge-hys" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span></div>
+                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">High-Yield Spread</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; BAMLH0A0HYM2 &middot; täglich</div></div><span id="badge-hys" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span></div>
                     <div class="display-lg text-white" id="val-hys">--</div><div class="label-sm opacity-80 mt-1">KREDIT-RISIKOAUFSCHLAG (%)</div></div>
                     <p id="txt-hys-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
-                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Fed Leitzins</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; FEDFUNDS &middot; monatlich</div></div><span id="badge-fedfunds" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span></div>
+                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Fed Leitzins</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; FEDFUNDS &middot; monatlich</div></div><span id="badge-fedfunds" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span></div>
                     <div class="display-lg text-white" id="val-fedfunds">--</div><div class="label-sm opacity-80 mt-1">FEDERAL FUNDS RATE (%)</div></div>
                     <p id="txt-fedfunds-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
-                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">EUR / USD</div><div class="text-[10px] text-slate-400 mt-0.5">Yahoo EURUSD=X FRED&#174; DEXUSEU &middot; taeglichmiddot; alle 30 Min.</div></div><span id="badge-eurusd" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span></div>
+                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">EUR / USD</div><div class="text-[10px] text-slate-400 mt-0.5">Yahoo EURUSD=X · Ersatzquelle FRED® DEXUSEU</div></div><span id="badge-eurusd" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span></div>
                     <div class="display-lg text-white" id="val-eurusd">--</div><div class="label-sm opacity-80 mt-1">EURO / US-DOLLAR KURS</div></div>
                     <p id="txt-eurusd-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
                 <div class="bg-stitch-surface/40 rounded-stitch p-5 sm:p-6 shadow-lg ghost-border ghost-border-hover transition-all duration-500 flex flex-col justify-between mobile-card">
-                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Consumer Sentiment</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; UMCSENT &middot; monatlich</div></div><span id="badge-umcsent" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2 shrink-0">Pending</span></div>
+                    <div><div class="flex justify-between items-start mb-4"><div><div class="label-sm">Consumer Sentiment</div><div class="text-[10px] text-slate-400 mt-0.5">FRED&#174; UMCSENT &middot; monatlich</div></div><span id="badge-umcsent" class="label-sm px-2 py-0.5 rounded-sm bg-stitch-surface-highest text-slate-400 border border-stitch-outline/30 transition-all ml-2">…</span></div>
                     <div class="display-lg text-white" id="val-umcsent">--</div><div class="label-sm opacity-80 mt-1">VERBRAUCHERVERTRAUEN (UMICH)</div></div>
                     <p id="txt-umcsent-expl" class="label-sm opacity-90 mt-4 leading-relaxed normal-case tracking-normal text-[11px]">Daten werden geladen...</p>
                 </div>
             </div>
         </div>
 
-
         <!-- ── FRED® PFLICHT-ATTRIBUTION (Terms of Use) ──────────── -->
         <div class="mt-8 mb-4 px-1">
-            <p class="text-[10px] text-slate-400/40 text-center leading-relaxed">
+            <p class="text-[10px] text-slate-400 text-center leading-relaxed">
+                Die Anzeige folgt festen Rechenregeln und ist keine Anlageberatung.<br>
                 This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.
             </p>
         </div>
@@ -448,7 +348,7 @@
     <!-- ==== START: MODAL FÜR DIE INSTALLATION ==== -->
     <div id="manual-install-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-stitch-bg/90 backdrop-blur-xl" style="display:none;">
         <div class="bg-stitch-surface border border-stitch-outline/30 rounded-stitch p-12 max-w-md w-full shadow-2xl m-4">
-            
+
             <div class="label-sm mb-2 opacity-80 text-center">Protocol</div>
             <h3 class="text-3xl font-black text-white mb-8 text-center tracking-tighter uppercase">Initialize PWA</h3>
 
@@ -457,34 +357,18 @@
             </button>
 
             <div class="label-sm mb-4 text-center">Manual Integration Steps</div>
-            
+
             <ol class="text-slate-400 text-[11px] font-bold uppercase tracking-widest space-y-6 mb-10 bg-black/30 p-8 rounded-stitch border border-stitch-outline/20">
                 <li class="flex items-center"><span class="mr-4 text-stitch-primary text-lg">01</span> Access Browser Settings</li>
                 <li class="flex items-center"><span class="mr-4 text-stitch-primary text-lg">02</span> Select "Add to Home Screen"</li>
                 <li class="flex items-center"><span class="mr-4 text-stitch-primary text-lg">03</span> Confirm System Manifest</li>
             </ol>
-            
+
             <button id="btn-close-modal" class="w-full bg-stitch-surface-highest hover:bg-white/10 text-white font-black py-5 rounded-stitch transition-all uppercase tracking-widest text-xs border border-stitch-outline/20">
                 Abort Command
             </button>
         </div>
     </div>
 
-    <!-- PWA Helper / Cache Löschen (Unverändert) -->
-    <script>
-        (async function() {
-            if ('serviceWorker' in navigator) {
-                const regs = await navigator.serviceWorker.getRegistrations();
-                for (const reg of regs) { await reg.unregister(); }
-            }
-            if ('caches' in window) {
-                const keys = await caches.keys();
-                for (const key of keys) { await caches.delete(key); }
-            }
-        })();
-    </script>
-    
-    <!-- Lade unsere neue Javascript-Logik (inkl. Counter-Magic) -->
-    <script src="app.js?v=22"></script>
 </body>
 </html>

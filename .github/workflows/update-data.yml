@@ -2,327 +2,46 @@ name: Update Market Data
 
 on:
   schedule:
-    # Alle 30 Minuten, bewusst NICHT zur vollen Stunde: GitHub verzoegert
-    # oder verwirft geplante Laeufe um :00 bei hoher Last (deshalb kamen
-    # bisher nur 4-6 Updates pro Tag statt 24 an).
+    # GitHub kann Starts verschieben. Offene Apps holen Kurse zusätzlich auf Anfrage.
     - cron: '17,47 * * * *'
-  workflow_dispatch:        # manual trigger button in GitHub UI
+  workflow_dispatch:
 
-# Nie zwei Laeufe gleichzeitig (sonst kollidieren die Commits)
 concurrency:
   group: update-market-data
   cancel-in-progress: false
 
 jobs:
   fetch-data:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
 
-      - name: Fetch market data and write data.json
-        run: |
-          python3 - <<'EOF'
-          import urllib.request, urllib.parse, json, csv, io, os, time
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
 
-          # Vorherige data.json merken: Faellt eine Quelle aus, wird der
-          # letzte gueltige Wert weiterverwendet statt null zu schreiben.
-          try:
-              with open("data.json") as f:
-                  prev = json.load(f)
-          except Exception:
-              prev = {}
+      - name: Validate data handling
+        run: node --test tests/*.test.js
 
-          result = {
-            "timestamp": "",
-            "vix": None, "ftse_price": None, "sma200": None, "sma50": None,
-            "fng": None, "treasury": None,
-            "yield_curve": None, "real_rate": None, "margin_debt": None,
-            "buffett": None,      # Buffett Indicator: Wilshire5000 / GDP * 100 (%)
-            # Market Conditions Score Engine - 6 FRED-Serien
-            "unrate": None, "icsa": None, "hys": None,
-            "fedfunds": None, "eurusd": None, "umcsent": None
-          }
-
-          from datetime import datetime, timezone
-          result["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-          FRED_KEY = os.environ.get("FRED_API_KEY", "")
-
-          # ── Hilfsfunktion: FRED-API abrufen ─────────────────────
-          def fetch_fred(series_id):
-              if not FRED_KEY:
-                  raise ValueError("FRED_API_KEY nicht gesetzt")
-              url = (f"https://api.stlouisfed.org/fred/series/observations"
-                     f"?series_id={series_id}&api_key={FRED_KEY}"
-                     f"&file_type=json&sort_order=desc&limit=36")
-              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-              with urllib.request.urlopen(req, timeout=15) as r:
-                  data = json.loads(r.read())
-              for obs in data["observations"]:
-                  v = obs.get("value", ".")
-                  if v and v != ".":
-                      return float(v)
-              raise ValueError(f"Kein gueltiger Wert fuer {series_id}")
-
-          BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                        "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
-
-          # ── Hilfsfunktion: Yahoo Finance Chart ─────────────────────
-          # Wichtig: period1/period2 statt "range=2y". Mit "range" lieferte
-          # Yahoo den GitHub-Servern oft eine zwischengespeicherte Antwort,
-          # der der letzte Handelstag fehlte (Kurs sprang dadurch zwischen
-          # alten Tageswerten hin und her). Die URL ist jetzt bei jedem Lauf
-          # anders, und der aktuelle Kurs kommt aus meta.regularMarketPrice.
-          def yahoo_chart(symbol, days=10):
-              now = int(time.time())
-              url = (f"https://query2.finance.yahoo.com/v8/finance/chart/"
-                     f"{urllib.parse.quote(symbol)}"
-                     f"?period1={now - days * 86400}&period2={now}&interval=1d")
-              req = urllib.request.Request(url, headers={
-                  "User-Agent": BROWSER_UA,
-                  "Accept": "application/json,text/plain,*/*",
-              })
-              with urllib.request.urlopen(req, timeout=15) as r:
-                  data = json.loads(r.read())
-              return data["chart"]["result"][0]
-
-          def yahoo_price(symbol, lo, hi):
-              meta = yahoo_chart(symbol)["meta"]
-              v = float(meta.get("regularMarketPrice") or meta.get("previousClose"))
-              if not (lo < v < hi):
-                  raise ValueError(f"unplausibler Wert {v}")
-              return v
-
-          # --- VIX: Yahoo (aktuell, ~15 Min. verzoegert), CBOE als Fallback ---
-          try:
-              result["vix"] = round(yahoo_price("^VIX", 5, 150), 2)
-              print(f"VIX (Yahoo): {result['vix']}")
-          except Exception as e:
-              print(f"VIX Yahoo error: {e}")
-              try:
-                  url = "https://cdn.cboe.com/api/global/delayed_quotes/charts/historical/_VIX.json"
-                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                  with urllib.request.urlopen(req, timeout=10) as r:
-                      data = json.loads(r.read())
-                  result["vix"] = float(data["data"][-1]["close"])
-                  print(f"VIX (CBOE): {result['vix']}")
-              except Exception as e2:
-                  print(f"VIX CBOE error: {e2}")
-
-          # --- FTSE / VWCE: Yahoo Finance (primaer), justETF (Fallback) ---
-          def closes_from_yahoo():
-              res = yahoo_chart("VWCE.DE", days=450)
-              closes_by_day = {}
-              for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]):
-                  if c is not None:
-                      closes_by_day[time.strftime("%Y-%m-%d", time.gmtime(t))] = float(c)
-              # Aktuellen Kurs als Wert des heutigen Handelstags einsetzen
-              meta = res["meta"]
-              if meta.get("regularMarketPrice") and meta.get("regularMarketTime"):
-                  day = time.strftime("%Y-%m-%d", time.gmtime(meta["regularMarketTime"]))
-                  closes_by_day[day] = float(meta["regularMarketPrice"])
-              return [closes_by_day[d] for d in sorted(closes_by_day)]
-
-          def closes_from_justetf():
-              url = ("https://www.justetf.com/api/etfs/IE00BK5BQT80/performance-chart"
-                     "?locale=de&currency=EUR&valuesType=MARKET_VALUE"
-                     "&reduceData=false&includeDividends=false&features=DIVIDENDS")
-              req = urllib.request.Request(url, headers={
-                  "User-Agent": BROWSER_UA,
-                  "Accept": "application/json,text/plain,*/*",
-              })
-              with urllib.request.urlopen(req, timeout=15) as r:
-                  data = json.loads(r.read())
-              return [float(p["value"]["raw"]) for p in data["series"]
-                      if p.get("value", {}).get("raw") is not None]
-
-          # Yahoo liefert Handelstage, justETF Kalendertage -> Fenster skalieren
-          # (200 Handelstage entsprechen rund 288 Kalendertagen).
-          closes, win200, win50 = [], 200, 50
-          for name, loader, w200, w50 in (
-                  ("Yahoo",   closes_from_yahoo,   200, 50),
-                  ("justETF", closes_from_justetf, 288, 72)):
-              try:
-                  c = loader()
-                  if len(c) >= w200:
-                      closes, win200, win50 = c, w200, w50
-                      print(f"FTSE-Quelle: {name} ({len(c)} Datenpunkte)")
-                      break
-                  print(f"FTSE {name}: zu wenige Datenpunkte ({len(c)})")
-              except Exception as e:
-                  print(f"FTSE {name} error: {e}")
-
-          if closes:
-              result["ftse_price"] = round(closes[-1], 2)
-              last200 = closes[-win200:]
-              last50  = closes[-win50:]
-              result["sma200"] = round(sum(last200) / len(last200), 4)
-              result["sma50"]  = round(sum(last50)  / len(last50),  4)
-              print(f"FTSE: {result['ftse_price']}  SMA200: {result['sma200']}  SMA50: {result['sma50']}")
-          else:
-              print("FTSE error: keine Quelle lieferte Daten")
-
-          # --- Fear & Greed (CNN) ---
-          try:
-              url = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
-              req = urllib.request.Request(url, headers={
-                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-                  "Accept": "application/json, text/plain, */*",
-                  "Accept-Language": "en-US,en;q=0.9",
-                  "Referer": "https://edition.cnn.com/markets/fear-and-greed",
-                  "Origin": "https://edition.cnn.com",
-              })
-              with urllib.request.urlopen(req, timeout=10) as r:
-                  data = json.loads(r.read())
-              result["fng"] = float(data["fear_and_greed"]["score"])
-              print(f"F&G (CNN): {result['fng']}")
-          except Exception as e:
-              print(f"F&G CNN error: {e}")
-
-          # ── 10J US-Treasury-Rendite: Yahoo ^TNX (aktuell), FRED DGS10 (Fallback) ──
-          try:
-              result["treasury"] = round(yahoo_price("^TNX", 0, 20), 3)
-              print(f"Treasury 10J (Yahoo ^TNX): {result['treasury']}%")
-          except Exception as e:
-              print(f"Treasury Yahoo error: {e}")
-              try:
-                  result["treasury"] = round(fetch_fred("DGS10"), 3)
-                  print(f"Treasury 10J (DGS10): {result['treasury']}%")
-              except Exception as e2:
-                  print(f"FRED DGS10 error: {e2}")
-
-          # ── FRED: Zinskurve (10J - 2J Spread) ──────────────────
-          # T10Y2Y: positiv = gesund, negativ = Rezessionswarnung
-          try:
-              result["yield_curve"] = round(fetch_fred("T10Y2Y"), 4)
-              print(f"Zinskurve (T10Y2Y): {result['yield_curve']}")
-          except Exception as e:
-              print(f"FRED Zinskurve error: {e}")
-
-          # ── FRED: Realzins 10J inflationsbereinigt ──────────────
-          # DFII10: < 0% = günstig für Aktien, > 2% = starker Gegenwind
-          try:
-              result["real_rate"] = round(fetch_fred("DFII10"), 4)
-              print(f"Realzins (DFII10): {result['real_rate']}")
-          except Exception as e:
-              print(f"FRED Realzins error: {e}")
-
-          # ── FRED: Margin Debt (Mrd. USD) ────────────────────────
-          # BOGZ1FL663067003Q: Quartalsweise in Millionen USD
-          try:
-              margin_millions = fetch_fred("BOGZ1FL663067003Q")
-              result["margin_debt"] = round(margin_millions / 1000, 1)  # → Mrd. USD
-              print(f"Margin Debt (FRED): ${result['margin_debt']}B")
-          except Exception as e:
-              print(f"FRED Margin Debt error: {e}")
-
-          # ── FRED: Arbeitslosenquote (UNRATE) ────────────────────
-          try:
-              result["unrate"] = round(fetch_fred("UNRATE"), 2)
-              print(f"Unemployment: {result['unrate']}%")
-          except Exception as e:
-              print(f"FRED UNRATE error: {e}")
-
-          # ── FRED: Initial Jobless Claims 4-Wochen-Avg (ICSA) ────
-          try:
-              url_icsa = (f"https://api.stlouisfed.org/fred/series/observations"
-                          f"?series_id=ICSA&api_key={FRED_KEY}"
-                          f"&file_type=json&sort_order=desc&limit=5")
-              req = urllib.request.Request(url_icsa, headers={"User-Agent": "Mozilla/5.0"})
-              with urllib.request.urlopen(req, timeout=15) as r:
-                  icsa_data = json.loads(r.read())
-              icsa_vals = [float(o["value"]) for o in icsa_data["observations"] if o.get("value",".")!="."]
-              if icsa_vals:
-                  result["icsa"] = round(sum(icsa_vals[:4]) / min(4, len(icsa_vals)))
-              print(f"Initial Claims (4w avg): {result['icsa']:,.0f}")
-          except Exception as e:
-              print(f"FRED ICSA error: {e}")
-
-          # ── FRED: High-Yield OAS Spread (BAMLH0A0HYM2) ──────────
-          try:
-              result["hys"] = round(fetch_fred("BAMLH0A0HYM2"), 3)
-              print(f"HY Spread: {result['hys']}%")
-          except Exception as e:
-              print(f"FRED HYS error: {e}")
-
-          # ── FRED: Federal Funds Rate (FEDFUNDS) ──────────────────
-          try:
-              result["fedfunds"] = round(fetch_fred("FEDFUNDS"), 4)
-              print(f"Fed Funds: {result['fedfunds']}%")
-          except Exception as e:
-              print(f"FRED FEDFUNDS error: {e}")
-
-          # ── EUR/USD: Yahoo (aktuell), FRED DEXUSEU als Fallback ──
-          # (FRED veroeffentlicht DEXUSEU nur einmal pro Woche -> wirkte "eingefroren")
-          try:
-              result["eurusd"] = round(yahoo_price("EURUSD=X", 0.5, 2.0), 4)
-              print(f"EUR/USD (Yahoo): {result['eurusd']}")
-          except Exception as e:
-              print(f"EURUSD Yahoo error: {e}")
-              try:
-                  result["eurusd"] = round(fetch_fred("DEXUSEU"), 4)
-                  print(f"EUR/USD (FRED): {result['eurusd']}")
-              except Exception as e2:
-                  print(f"FRED EURUSD error: {e2}")
-
-          # ── FRED: Univ. Michigan Consumer Sentiment (UMCSENT) ────
-          try:
-              result["umcsent"] = round(fetch_fred("UMCSENT"), 1)
-              print(f"Consumer Sentiment: {result['umcsent']}")
-          except Exception as e:
-              print(f"FRED UMCSENT error: {e}")
-
-          # ── FRED: Buffett-Indikator Proxy via SP500 ──────────────────────
-          # SP500 = Index-Level (z.B. 5500). US MarketCap ≈ SP500 * 7.3 Mrd.
-          # (SP500=5500 → ~$40T = 40,000 Mrd. | GDP ~$28,000 Mrd. → 143%)
-          # GDP ist in Mrd. USD (annual rate)
-          try:
-              sp500 = fetch_fred("SP500")   # S&P 500 Index Level
-              gdp   = fetch_fred("GDP")     # Nominales BIP USA in Mrd. USD
-              if sp500 and gdp and gdp > 0:
-                  estimated_mcap_bn = sp500 * 7.3  # Index-Level → US MarketCap in Mrd.
-                  result["buffett"] = round((estimated_mcap_bn / gdp) * 100, 1)
-              print(f"Buffett Proxy (SP500*7.3/GDP): {result['buffett']}%")
-          except Exception as e:
-              print(f"FRED Buffett error: {e}")
-
-          # ── Ausfaelle ueberbruecken ─────────────────────────────────
-          # Was in diesem Lauf nicht geladen werden konnte, wird aus der
-          # vorherigen data.json uebernommen. field_times haelt fest, wann
-          # jeder Wert zuletzt WIRKLICH frisch geladen wurde - so kann die
-          # App veraltete Werte kennzeichnen statt "API ERROR" zu zeigen.
-          prev_times = prev.get("field_times") or {}
-          field_times, carried = {}, []
-          for key in list(result.keys()):
-              if key == "timestamp":
-                  continue
-              if result[key] is not None:
-                  field_times[key] = result["timestamp"]
-              elif prev.get(key) is not None:
-                  result[key] = prev[key]
-                  field_times[key] = prev_times.get(key) or prev.get("timestamp")
-                  carried.append(key)
-          result["field_times"] = field_times
-          if carried:
-              print("Aus vorherigem Lauf uebernommen:", ", ".join(carried))
-
-          with open("data.json", "w") as f:
-              json.dump(result, f, indent=2)
-          print("data.json written:", json.dumps(result))
-          EOF
+      - name: Fetch market data
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: node scripts/update-data.js
 
       - name: Commit and push data.json
         run: |
-          git config user.name  "github-actions[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data.json
-          git diff --cached --quiet || git commit -m "chore: update market data [skip ci]"
-          git pull --rebase origin master || true
-          git push
+          git add -- data.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore: update market data [skip ci]"
+          git pull --rebase origin master
+          git push origin HEAD:master

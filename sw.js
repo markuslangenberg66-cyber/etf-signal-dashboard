@@ -1,38 +1,73 @@
-// ETF Signal Dashboard — Service Worker
-// Kein Caching der App-Dateien — die App braucht immer Internet.
-// Der SW existiert nur noch für Push-Benachrichtigungen.
-
-const SW_VERSION = 'v7-no-cache';
+// Offline nur die Oberfläche bereitstellen. Marktdaten laufen immer über
+// den geprüften Abruf in app.js, niemals durch den Service-Worker-Cache.
+const PREFIX = 'etf-signal-dashboard-shell-';
+const CACHE = PREFIX + '23';
+const scope = self.registration.scope;
+const index = new URL('index.html', scope).href;
+const shell = new Set([
+    'index.html', 'app.js?v=23', 'assets/tracker.css?v=23', 'assets/inter.woff2',
+    'assets/vanilla-tilt.min.js', 'lib/snapshot.js', 'lib/feed.js', 'lib/score.js',
+    'lib/freshness.js', 'lib/cards.js', 'manifest_app.json', 'icon.svg'
+].map(path => new URL(path, scope).href));
 
 self.addEventListener('install', event => {
-    console.log('[SW] Installiert:', SW_VERSION);
-    // Alten SW sofort ersetzen, nicht auf Tab-Schließen warten
-    self.skipWaiting();
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE);
+        await cache.addAll([...shell].map(url => new Request(url, { cache: 'reload' })));
+        await self.skipWaiting();
+    })());
 });
 
 self.addEventListener('activate', event => {
-    console.log('[SW] Aktiviert:', SW_VERSION);
-    // Alle alten Caches löschen
-    event.waitUntil(
-        caches.keys().then(keys =>
-            Promise.all(keys.map(key => {
-                console.log('[SW] Lösche Cache:', key);
-                return caches.delete(key);
-            }))
-        ).then(() => self.clients.claim())
-    );
+    event.waitUntil((async () => {
+        const keys = await caches.keys();
+        const ours = keys.filter(k => (k.startsWith(PREFIX) && k !== CACHE) || /^etf-signal-cache-v[1-6]$/.test(k));
+        await Promise.all(ours.map(k => caches.delete(k)));
+        await self.clients.claim();
+    })());
 });
 
-// Kein Fetch-Handler → Browser holt alles direkt vom Netzwerk
-// (kein Cache-First, kein Caching überhaupt)
+self.addEventListener('fetch', event => {
+    const { request } = event;
+    if (request.method !== 'GET' || !request.url.startsWith(scope)) return;
+    const url = new URL(request.url);
+    const page = request.mode === 'navigate' &&
+        (url.pathname === new URL(scope).pathname || url.pathname === new URL(index).pathname);
+    if (!page && !shell.has(request.url)) return;
+    event.respondWith((async () => {
+        const cache = await caches.open(CACHE);
+        const saved = await cache.match(page ? index : request.url);
+        if (!saved) return fetch(request);
+        // Online immer die veröffentlichte Version bevorzugen. Weder ein
+        // hängendes Netz noch ein Pages-Ausfall dürfen den Start verhindern.
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        try {
+            const response = await fetch(request, { cache: 'no-cache', signal: controller.signal });
+            return response.ok ? response : saved;
+        } catch {
+            return saved;
+        } finally {
+            clearTimeout(timer);
+        }
+    })());
+});
 
-// Push-Benachrichtigungen (für Kaufsignal)
+// Ein externer Push ohne aktuelle Prüfung darf kein Kaufsignal behaupten.
+// Die konkrete Auswertung übernimmt die App anhand der bestätigten Werte.
 self.addEventListener('push', event => {
-    const data = event.data?.json() || {};
-    self.registration.showNotification(data.title || 'Kaufsignal!', {
-        body: data.body || 'Alle Kriterien für den FTSE All World Einstieg sind erfüllt.',
-        icon: './icon.svg',
-        vibrate: [200, 100, 200],
-        tag: 'etf-signal'
-    });
+    event.waitUntil(self.registration.showNotification('FTSE All-World', {
+        body: 'Öffne den Tracker, um den aktuellen Datenstand und das Signal zu prüfen.',
+        icon: './icon.svg', tag: 'etf-update'
+    }));
+});
+
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+    event.waitUntil((async () => {
+        const windows = await self.clients.matchAll({ type: 'window' });
+        const tracker = windows.find(client => client.url.startsWith(scope));
+        if (tracker) return tracker.focus();
+        return self.clients.openWindow(index);
+    })());
 });

@@ -1,0 +1,7 @@
+node_modules/
+.local-tools/
+.netlify/
+.env
+.env.*
+*.tmp
+test-results/

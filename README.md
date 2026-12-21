@@ -11,6 +11,7 @@
 - Parallel liest die App die [GitHub-Pages-Datei](https://markuslangenberg66-cyber.github.io/etf-signal-dashboard/data.json). Bei Ausfällen, Lücken oder einem mehr als eine Stunde alten Stand prüft sie zusätzlich [die Datei im Repository](https://raw.githubusercontent.com/markuslangenberg66-cyber/etf-signal-dashboard/master/data.json). Der [bestehende Workflow](https://github.com/markuslangenberg66-cyber/etf-signal-dashboard/actions/workflows/update-data.yml) ist für Minute 17 und 47 jeder Stunde geplant. [GitHub kann Starts verschieben oder auslassen](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows#scheduled-workflows-running-at-unexpected-times).
 - Die Datei enthält zusätzlich die FRED-Reihen. Nur der Abrufschritt auf GitHub verwendet das Repository-Geheimnis `FRED_API_KEY`. Die Abfragen nutzen die [FRED Observations API](https://fred.stlouisfed.org/docs/api/fred/series_observations.html). Der Buffett-Wert ist die bisherige Schätzung aus S&P 500 × 7,3 / US-BIP × 100. [BOGZ1FL663067003Q](https://fred.stlouisfed.org/series/BOGZ1FL663067003Q) enthält auch andere Forderungen der Broker.
 - Die App übernimmt je Reihe den neueren gültigen Stand. Kurs und Mittelwerte kommen aus derselben Zeitreihe. Ein Gesamtausfall lässt die Datei unangetastet. Im Browser bleibt der letzte gültige Stand lokal gespeichert. Nach einem vollständigen ersten Online-Aufruf kann die Oberfläche auch offline starten.
+- SMA50 und SMA200 setzen eine lückenlose Folge der benötigten Xetra-Handelstage voraus. Fehlt bei Yahoo der vorherige Schlusskurs, prüft der Dienst den von Yahoo für die aktuelle Sitzung gemeldeten Vortagesschluss. Für weitere Lücken kann er bestätigte VWCE.DE-Schlusskurse aus der öffentlichen GitHub-Datei verwenden. Das Feld `vwce_closes` bewahrt diese Werte bis zu 330 Kalendertage auf. Bleibt die Reihe unvollständig, versucht der Dienst die nächste Quelle mit ihrer eigenen vollständigen Reihe.
 
 ## Auswertung
 
@@ -31,7 +32,7 @@ Node.js 24 wird im Workflow verwendet. Die Laufzeit und die automatisierten Test
 
 GitHub Pages veröffentlicht den Ordner auf `master`. Bei Änderungen an der Oberfläche auch die Cache-Version in `sw.js` sowie die Dateiversionen in `index.html` und `sw.js` gemeinsam aktualisieren. Nur die Oberfläche liegt im Service-Worker-Cache.
 
-Der Kursdienst ist ein eigenständiges, manuell bereitgestelltes Netlify-Projekt. Änderungen an `server/markets.js`, `server/http.js`, `lib/snapshot.js`, `lib/freshness.js` oder der Funktion auch dort testen und bereitstellen. Die Veröffentlichung umfasst nur `netlify/public` und das Funktionspaket.
+Der Kursdienst ist ein eigenständiges, manuell bereitgestelltes Netlify-Projekt. Änderungen an `server/markets.js`, `server/history.js`, `server/http.js`, `lib/snapshot.js`, `lib/freshness.js` oder der Funktion auch dort testen und bereitstellen. Die Veröffentlichung umfasst nur `netlify/public` und das Funktionspaket.
 
 ```sh
 netlify deploy --site etf-ledger-quotes-ml66 --no-build --dir netlify/public --functions netlify/functions

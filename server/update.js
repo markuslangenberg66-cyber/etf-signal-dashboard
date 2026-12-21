@@ -1,11 +1,13 @@
 import { emptySnapshot, mergeSnapshots, LABELS, MACRO } from '../lib/snapshot.js';
 import { collectFred } from './fred.js';
 import { fetchMarkets } from './markets.js';
+import { closingArchive } from './history.js';
 
 export async function update(previous, key, options = {}) {
     const now = options.now ?? Date.now();
     const prev = previous ? mergeSnapshots(emptySnapshot(), previous, now).snapshot : emptySnapshot();
-    const { snapshot, errors } = await fetchMarkets({ ...options, now, timeout: 6000, budget: 18000 });
+    const archive = closingArchive(previous, now);
+    const { snapshot, errors } = await fetchMarkets({ ...options, now, timeout: 6000, budget: 18000, archive });
     const fredErrors = await collectFred(snapshot, key, { ...options, now });
     for (const [name, reason] of Object.entries(errors)) {
         if (snapshot[name] != null && !snapshot.sources[name].startsWith('FRED')) {
@@ -27,6 +29,6 @@ export async function update(previous, key, options = {}) {
     const sorted = obj => Object.fromEntries(fields.map(k => [k, obj[k] ?? null]));
     return {
         timestamp: merged.timestamp, ...sorted(merged), field_times: sorted(merged.field_times),
-        as_of: sorted(merged.as_of), sources: sorted(merged.sources)
+        as_of: sorted(merged.as_of), sources: sorted(merged.sources), vwce_closes: archive
     };
 }

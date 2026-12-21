@@ -1,9 +1,11 @@
 import { DAY, emptySnapshot, record, validTime, validValue } from '../lib/snapshot.js';
 import { fieldStatus, tradingDay } from '../lib/freshness.js';
 import { reason, request } from './http.js';
+import { fillGaps, sessions } from './history.js';
 
 const CNN = 'https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
 const CBOE = 'https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv';
+const ARCHIVE = 'https://raw.githubusercontent.com/markuslangenberg66-cyber/etf-signal-dashboard/master/data.json';
 const JUSTETF = 'https://www.justetf.com/api/etfs/IE00BK5BQT80/performance-chart' +
     '?locale=de&currency=EUR&valuesType=MARKET_VALUE&reduceData=false&includeDividends=false&features=DIVIDENDS';
 const symbols = { ftse_price: 'VWCE.DE', vix: '^VIX', treasury: '^TNX', eurusd: 'EURUSD=X' };
@@ -11,17 +13,18 @@ const rounded = (x, places) => Number(x.toFixed(places));
 const iso = seconds => new Date(seconds * 1000).toISOString();
 
 export function averages(byDay) {
-    const days = [...byDay.keys()].sort().slice(-200);
+    const last = [...byDay.keys()].sort().at(-1);
+    if (!last) throw new Error('Leere Kursreihe');
+    const days = sessions(last).reverse();
     const closes = days.map(d => byDay.get(d));
-    if (closes.length < 200 || !closes.every(v => validValue('ftse_price', v)) ||
-        Date.parse(days.at(-1)) - Date.parse(days[0]) > 330 * DAY) {
+    if (!closes.every(v => validValue('ftse_price', v))) {
         throw new Error('Unvollständige Kursreihe');
     }
     const mean = n => rounded(closes.slice(-n).reduce((a, b) => a + b, 0) / n, 4);
     return { ftse_price: rounded(closes.at(-1), 2), sma200: mean(200), sma50: mean(50) };
 }
 
-export function parseYahoo(key, json, now) {
+export async function parseYahoo(key, json, now, history) {
     const result = json.chart.result[0];
     const meta = result.meta;
     const price = meta.regularMarketPrice;
@@ -44,6 +47,7 @@ export function parseYahoo(key, json, now) {
     });
     // Yahoo kann den laufenden Handelstag zusätzlich zur Tageskerze liefern.
     closes.set(observed.slice(0, 10), price);
+    await fillGaps(closes, observed.slice(0, 10), now, history);
     return { values: averages(closes), observed };
 }
 
@@ -77,7 +81,7 @@ export function parseCNN(json) {
 
 // Die Anbieter laufen unabhängig. Jeder hat ein Zeitbudget einschließlich
 // Ausweichquelle. Ein Fehler einer Reihe verwirft keine anderen Kurse.
-export async function fetchMarkets({ now = Date.now(), fetcher = fetch, budget = 7000, timeout = 2600 } = {}) {
+export async function fetchMarkets({ now = Date.now(), fetcher = fetch, budget = 7000, timeout = 2600, archive } = {}) {
     const snapshot = emptySnapshot();
     const checked = new Date(now).toISOString();
     const signal = AbortSignal.timeout(budget);
@@ -118,9 +122,16 @@ export async function fetchMarkets({ now = Date.now(), fetcher = fetch, budget =
         const start = end - (key === 'ftse_price' ? 450 : 10) * 86400;
         const path = '/v8/finance/chart/' + encodeURIComponent(symbol) +
             '?period1=' + start + '&period2=' + end + '&interval=1d';
-        const attempts = ['query2', 'query1'].map(host => [
-            'Yahoo Finance', async () => parseYahoo(key, await get('https://' + host + '.finance.yahoo.com' + path), now)
-        ]);
+        const attempts = ['query2', 'query1'].map(host => {
+            const base = 'https://' + host + '.finance.yahoo.com';
+            return ['Yahoo Finance', async () => parseYahoo(key, await get(base + path), now, {
+                archive,
+                getSession: () => get(base + '/v8/finance/chart/VWCE.DE?range=1d&interval=5m'),
+                // Nur bei fehlenden älteren Schlusskursen benötigt der
+                // Kursdienst die öffentliche Datei. GitHub hat sie bereits.
+                getArchive: archive ? null : () => get(ARCHIVE)
+            })];
+        });
         if (key === 'ftse_price') attempts.push(['justETF', async () => parseJustETF(await get(JUSTETF), now)]);
         if (key === 'vix') attempts.push(['Cboe', async () => parseCboe(await get(CBOE, { csv: true }))]);
         return load(key, attempts);

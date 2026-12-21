@@ -4,6 +4,7 @@ import { DAY, MINUTE, emptySnapshot, LABELS } from '../lib/snapshot.js';
 import { tradingDay } from '../lib/freshness.js';
 import { observations, collectFred } from '../server/fred.js';
 import { parseYahoo, parseJustETF, parseCNN, parseCboe, fetchMarkets } from '../server/markets.js';
+import { closingArchive, sessions } from '../server/history.js';
 import { update } from '../server/update.js';
 import market from '../netlify/functions/market.mjs';
 import { CHECK, NOW, complete, json } from './fixtures.js';
@@ -48,18 +49,104 @@ function healthy(url) {
     throw new Error('Unbekannte Quelle');
 }
 
-test('Yahoo – Tageskerzen nur einmal, letzter Preis aus den Metadaten', () => {
-    const { values, observed } = parseYahoo('ftse_price', chart('VWCE.DE'), NOW);
+test('Yahoo – Tageskerzen nur einmal, letzter Preis aus den Metadaten', async () => {
+    const { values, observed } = await parseYahoo('ftse_price', chart('VWCE.DE'), NOW);
     assert.deepEqual(values, { ftse_price: 220, sma200: 101.595, sma50: 176.88 });
     assert.equal(observed, CHECK);
     const broken = chart('VWCE.DE');
     const row = broken.chart.result[0];
     row.meta.currency = 'USD';
-    assert.throws(() => parseYahoo('ftse_price', broken, NOW));
+    await assert.rejects(parseYahoo('ftse_price', broken, NOW));
     row.meta.currency = 'EUR';
     row.indicators.quote[0].close.fill(null, 0, 2);
-    assert.throws(() => parseYahoo('ftse_price', broken, NOW));
-    assert.throws(() => parseYahoo('vix', chart('^TNX'), NOW));
+    await assert.rejects(parseYahoo('ftse_price', broken, NOW));
+    await assert.rejects(parseYahoo('vix', chart('^TNX'), NOW));
+});
+
+function missingBar(index = -2) {
+    const data = chart('VWCE.DE');
+    const closes = data.chart.result[0].indicators.quote[0].close;
+    closes[closes.length + index] = null;
+    return data;
+}
+
+function oneSession(meta = {}) {
+    const data = chart('VWCE.DE');
+    const row = data.chart.result[0];
+    row.timestamp = [row.meta.regularMarketTime];
+    Object.assign(row.meta, { exchangeName: 'GER', previousClose: 200, chartPreviousClose: 200 }, meta);
+    return data;
+}
+
+test('fehlender Vortag rückt keinen 201. Handelstag nach und wird nur für die passende Sitzung ergänzt', async () => {
+    const parse = options => parseYahoo('ftse_price', missingBar(), NOW, options);
+    await assert.rejects(parse(), /Fehlender Schlusskurs/);
+    const archive = {};
+    const result = await parse({
+        archive, getSession: () => oneSession(),
+        getArchive: () => assert.fail('Ein gültiger Vortagesschluss genügt')
+    });
+    assert.deepEqual(result.values, { ftse_price: 220, sma200: 101.595, sma50: 176.88 });
+    assert.deepEqual(archive, { '2026-12-17': 200 });
+    for (const meta of [{ symbol: 'VWCE.MI' }, { currency: 'USD' }, { exchangeName: 'LSE' },
+        { regularMarketTime: NOW / 1000 - 86400 }, { chartPreviousClose: 210 }, { previousClose: null }]) {
+        await assert.rejects(parse({ getSession: () => oneSession(meta) }), /Fehlender Schlusskurs/);
+    }
+    const mismatched = oneSession();
+    mismatched.chart.result[0].timestamp[0] -= 86400;
+    await assert.rejects(parse({ getSession: () => mismatched }), /Fehlender Schlusskurs/);
+});
+
+test('ältere Lücken nur aus einer nach Datum passenden Schlusskurs-Historie ergänzen', async () => {
+    const parse = archive => parseYahoo('ftse_price', missingBar(-3), NOW, {
+        getSession: () => assert.fail('Vortag gehört nicht in eine ältere Lücke'),
+        getArchive: () => archive
+    });
+    await assert.rejects(parse({ vwce_closes: { '2026-12-17': 200 } }), /2026-12-16/);
+    const repaired = await parse({ vwce_closes: { '2026-12-16': 199 } });
+    assert.deepEqual(repaired.values, { ftse_price: 220, sma200: 101.595, sma50: 176.88 });
+    const older = await parseYahoo('ftse_price', missingBar(-201), NOW);
+    assert.deepEqual(older.values, repaired.values);
+    assert.throws(() => parseJustETF({ series: just.series.filter((_, i) => i !== 198) }, NOW));
+});
+
+test('Handelstage und Archiv berücksichtigen Wochenenden, Feiertage und die Berliner Zeitzone', () => {
+    const monday = Date.parse('2026-12-21T10:00:00Z');
+    const days = sessions('2026-12-21');
+    assert.equal(days.length, 200);
+    assert.equal(days[1], '2026-12-18');
+    assert.equal(days[49], '2026-10-13');
+    assert.equal(days[199], '2026-03-12');
+    assert.equal(sessions('2026-12-28')[1], '2026-12-23');
+    const data = complete();
+    data.as_of.ftse_price = '2026-12-18T16:36:10Z';
+    data.vwce_closes = { '2026-12-19': 170, '2026-12-17': -1, '2026-12-16': '130',
+        '2025-01-03': 120, '2026-12-22': 160, '2026-12-15': 125 };
+    assert.deepEqual(closingArchive(data, monday), { '2026-12-18': 150, '2026-12-15': 125 });
+    data.as_of.ftse_price = '2026-12-18T16:15:00Z';
+    assert.deepEqual(closingArchive(data, monday), { '2026-12-15': 125 });
+    data.as_of.ftse_price = '2026-07-14T15:36:00Z';
+    assert.equal(closingArchive(data, monday)['2026-07-14'], 150);
+    data.sources.ftse_price = 'justETF';
+    assert.deepEqual(closingArchive(data, monday), { '2026-12-15': 125 });
+});
+
+test('GitHub bewahrt den reparierten Schlusskurs auf, der Kursdienst kann ihn später wiederverwenden', async () => {
+    const fetcher = url => url.includes('VWCE.DE') ?
+        json(url.includes('interval=5m') ? oneSession() : missingBar()) : healthy(url);
+    const updated = await update(null, 'test', { now: NOW, fetcher });
+    assert.deepEqual(updated.vwce_closes, { '2026-12-17': 200 });
+    let reads = 0;
+    const { snapshot, errors } = await fetchMarkets({ now: NOW, fetcher: url => {
+        if (url.includes('interval=5m')) return json({}, 503);
+        if (url.includes('raw.githubusercontent.com')) { reads++; return json(updated); }
+        return fetcher(url);
+    } });
+    assert.equal(reads, 1);
+    assert.equal(snapshot.sma200, 101.595);
+    assert.equal(snapshot.sma50, 176.88);
+    assert.deepEqual(errors, {});
+    assert.equal(snapshot.vwce_closes, undefined);
 });
 
 test('JustETF zählt echte Handelstage und verarbeitet absteigende Zeitreihen', () => {
